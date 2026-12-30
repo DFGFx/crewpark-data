@@ -1,4 +1,5 @@
-# Rebuilds Toronto and GTA street rules from the cities' own files with ParkFreeTO's open tools (MIT), every Monday.
+# Rebuilds Toronto's street rules from the City's own files with ParkFreeTO's open tools (MIT), every Monday.
+# Only Toronto: Mississauga's site refuses downloads from GitHub, so streets outside Toronto stay ParkFreeTO's.
 # ParkFreeTO is meant to do this weekly too. "Update CrewPark data" uses whichever copy is newer, theirs or ours.
 # The result goes on the branch `rules`, which holds only the newest copy. If anything fails, the last good copy stays.
 name: Rebuild street rules
@@ -21,12 +22,9 @@ jobs:
       - uses: astral-sh/setup-uv@v3
       - run: uv venv --python 3.11 .venv && uv pip install --python .venv/bin/python -r pyproject.toml   # only its libraries: installing the project itself fails, which is why ParkFreeTO's own rebuild is stuck
         working-directory: pf
-      - run: make greenp
+      - run: make data rules paid compile tiles
         working-directory: pf
-        continue-on-error: true
-      - run: make data rules paid compile gtha-roads gtha tiles offstreet-data offstreet
-        working-directory: pf
-      - run: cat web/data/meta.json | head -c 1500; rm -rf web/data/export web/data/qa_conflicts.json; du -sh web/data
+      - run: cat web/data/meta.json | head -c 1500; mkdir out && mv web/data/tiles web/data/meta.json out/ && rm -rf web/data && mv out web/data; du -sh web/data
         working-directory: pf
       - uses: actions/upload-artifact@v4
         with: { name: "rules-${{ github.run_attempt }}", path: pf/web/data, retention-days: 3 }
@@ -38,7 +36,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: "rules-${{ github.run_attempt }}", path: data }
       - run: |
-          python3 -I -c "import json,glob; json.load(open('data/meta.json'))['built']; n=len(glob.glob('data/tiles/**/*.json',recursive=True)); print(n,'tiles'); assert n>1000"
+          python3 -I -c "import json,glob; json.load(open('data/meta.json'))['built']; n=len(glob.glob('data/tiles/**/*.json',recursive=True)); print(n,'tiles'); assert n>250"
           mkdir out && mv data out/data && cd out && git init -q -b rules
           echo "Street rules built with ParkFreeTO's tools (MIT, https://github.com/abedinio/parkfree-to). Only the newest copy is kept." > README.md
           git add . && git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Street rules $(date -u +%F)"
