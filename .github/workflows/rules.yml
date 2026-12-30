@@ -19,7 +19,7 @@ jobs:
     steps:
       - run: git clone -q --depth 1 https://github.com/abedinio/parkfree-to.git pf
       - uses: astral-sh/setup-uv@v3
-      - run: uv venv --python 3.11 .venv && uv pip install --python .venv/bin/python -e ".[dev]"
+      - run: uv venv --python 3.11 .venv && uv pip install --python .venv/bin/python -r pyproject.toml   # only its libraries: installing the project itself fails, which is why ParkFreeTO's own rebuild is stuck
         working-directory: pf
       - run: make greenp
         working-directory: pf
