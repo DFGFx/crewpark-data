@@ -17,9 +17,23 @@ AB = {'street': 'st', 'str': 'st', 'avenue': 'ave', 'av': 'ave', 'road': 'rd', '
       'west': 'w', 'east': 'e', 'north': 'n', 'south': 's'}
 def key(s):
     w = re.sub(r"[^a-z0-9 ]", ' ', (s or '').lower().replace("'", '')).split()
+    if len(w) > 1 and w[0] in ('mc', 'mac'): w = [w[0] + w[1]] + w[2:]                     # MC CAUL is McCaul
+    for i in range(len(w) - 1, 0, -1):
+        if w[i] == 's' and i < len(w) - 1 and len(w[i - 1]) > 2: w[i - 1:i + 1] = [w[i - 1] + 's']   # "john s" is John's
     return ' '.join([w[0]] + [AB.get(x, x) for x in w[1:]]) if w else ''
 
-addr, tail = {}, collections.defaultdict(set)
+odd = []
+def when(s):
+    """20250106 from 20250106, 2025-01-06T00:00:00, 01/06/2025 or 6-Jan-25."""
+    s = s.strip(); g = re.match(r'(20\d\d)\D?(\d\d?)\D?(\d\d?)', s)
+    if g: return f'{g[1]}{int(g[2]):02}{int(g[3]):02}'
+    g = re.match(r'(\d\d?)/(\d\d?)/(20\d\d)', s)
+    if g: return f'{g[3]}{int(g[1]):02}{int(g[2]):02}'
+    for f in ('%d-%b-%y', '%d-%b-%Y', '%d%b%Y', '%b %d, %Y'):
+        try: return datetime.datetime.strptime(s.split(' ')[0] if ',' not in s else s, f).strftime('%Y%m%d')
+        except ValueError: pass
+    return ''
+addr = {}
 for f in glob.glob(SEARCH + '?.json'):
     for name, v in json.load(open(f)).items():
         if not isinstance(v, dict): continue
@@ -49,7 +63,7 @@ def place(l1, l2, l3, l4):
         return (k, *d[n])
     k, b = key(l2), key(l4); ll = corners.get((k, b)); return (k, *ll) if ll else None
 
-bins = collections.defaultdict(lambda: [0] * 18); cache = {}; had = set(); seen = kept = 0; years = set(); fines = collections.defaultdict(collections.Counter); hol = 0
+bins = collections.defaultdict(lambda: [0] * 18); cache = {}; had = set(); lost = collections.Counter(); sample = {}; seen = kept = 0; years = set(); fines = collections.defaultdict(collections.Counter); hol = 0
 files = sorted(glob.glob(ZIPS + '*.zip')); assert files, 'no ticket files'
 for zf in files:
     z = zipfile.ZipFile(zf)
@@ -61,11 +75,14 @@ for zf in files:
         for r in rows:
             seen += 1; code = (r.get('infraction_code') or '').strip().split('.')[0]
             if code not in STREET: continue
-            d, t = re.sub(r'\D', '', r.get('date_of_infraction') or '')[:8], (r.get('time_of_infraction') or '').strip().split('.')[0].zfill(4)
+            d, t = when(r.get('date_of_infraction') or ''), (r.get('time_of_infraction') or '').strip().split('.')[0]
+            t = t.replace(':', '')[:4].zfill(4) if ':' not in t or t.index(':') == 2 else ('0' + t.replace(':', ''))[:4]
+            if not d and len(odd) < 6: odd.append((r.get('date_of_infraction'), r.get('time_of_infraction'), name))
             loc = tuple((r.get(f'location{i}') or '').strip().upper() for i in (1, 2, 3, 4))
             if loc not in cache: cache[loc] = place(*loc)
             p = cache[loc]
-            if not p or len(d) != 8 or not t.isdigit() or int(t) > 2359: continue
+            why = 'place' if not p else 'date' if len(d) != 8 else 'time' if not t.isdigit() or int(t) > 2359 else ''
+            if why: lost[name[-12:], why] += 1; sample.setdefault((name, why), dict(r)); continue
             day = datetime.date(int(d[:4]), int(d[4:6]), int(d[6:])); years.add(day.year); we = day.weekday() > 4; kept += 1
             b = (p[0], round(p[1] / .00075), round(p[2] / .00055)); o = day.toordinal()
             for slot in [(8 if we else 0) + int(t[:2]) // 3] + ([17 if we else 16] if code in OVER else []):
@@ -84,6 +101,8 @@ with open(OUT, 'w') as f:
     f.write(json.dumps({**json_out, 'tiles': {}}, separators=(',', ':'))[:-2] + '\n' + ',\n'.join(json.dumps(k) + ':' + json.dumps(v, separators=(',', ':')) for k, v in sorted(out.items())) + '}}\n')
 street_rows = sum(1 for v in cache.values() if v)
 print(json_out, 'rows read', seen, 'places found', street_rows, 'of', len(cache), 'MB', round(os.path.getsize(OUT) / 1e6, 1))
+print('lost', dict(lost), 'odd dates', odd)
+if len(years) < len(files): print('A FILE GAVE NOTHING', list(sample.values())[:3]); sys.exit(1)
 miss = collections.Counter(k[1] for k, v in cache.items() if not v); print('not found, e.g.', list(miss)[:12])
 tot = sorted(1 - math.prod(1 - min(1, x / (261 * len(span))) for x in c[2:7]) for c in bins.values()); print('days with a ticket, weekday 6am-9pm, 10/25/50/75/90/97%:', [round(tot[int(len(tot) * q)], 3) for q in (.1, .25, .5, .75, .9, .97)])
 top = sorted(bins.items(), key=lambda b: -sum(b[1][:16]))[:8]; print('busiest', [(k[0], sum(c[:16])) for k, c in top])
