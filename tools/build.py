@@ -91,9 +91,7 @@ finds = sorted(os.path.basename(f)[:-5] for f in glob.glob(SRC + 'search/*.json'
 find = group([(k, dump(load(f'{SRC}search/{k}.json'))) for k in finds], 2.4e6, 'find')
 nlots = lots()
 write('spots.json', open(HERE + '/lots/spots.json', encoding='utf-8').read())
-for f in glob.glob(HERE + '/base/*'):
-    if os.path.basename(f) != 'base-index.json': shutil.copy(f, OUT)
-write('index.json', dump({'map': where, 'find': find, 'base': load(HERE + '/base/base-index.json')}))
+write('index.json', dump({'map': where, 'find': find}))
 shutil.copy(HERE + '/LICENSES.md', OUT + 'LICENSES.md')
 files = {os.path.basename(f): hashlib.sha256(open(f, 'rb').read()).hexdigest()[:10] for f in sorted(glob.glob(OUT + '*.json'))}
 now = datetime.datetime.now(datetime.timezone.utc)

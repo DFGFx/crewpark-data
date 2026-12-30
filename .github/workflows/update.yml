@@ -1,13 +1,14 @@
 # Rebuilds CrewPark's data and puts it live on GitHub Pages. It never touches Netlify, so it costs no deploy credits.
-# Runs when the data or tools change on main, every Monday, and when someone presses Run workflow.
+# Runs when our lots or the tools change on main, every morning, and when someone presses Run workflow.
+# On a morning when nothing changed, it stops there and publishes nothing.
 # If a check fails nothing is published, and the app keeps using the last good data.
 name: Update CrewPark data
 on:
   push:
     branches: [main]
-    paths: ["lots/**", "base/**", "tools/**", ".github/workflows/update.yml"]
+    paths: ["lots/**", "tools/**", ".github/workflows/update.yml"]
   schedule:
-    - cron: "20 16 * * 1"
+    - cron: "20 11 * * *"
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,14 +34,18 @@ jobs:
           git -C "$RUNNER_TEMP/pf" sparse-checkout set web/data
       - run: python3 -I tools/build.py "$RUNNER_TEMP/pf/web/data" "$RUNNER_TEMP/site"
       - name: Compare with what's live
+        id: same
         run: |
           curl -fsS "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/manifest.json" -o "$RUNNER_TEMP/live.json" || true
           python3 -I tools/check.py "$RUNNER_TEMP/site" "$RUNNER_TEMP/live.json"
+          python3 -I tools/changed.py "$RUNNER_TEMP/site" "$RUNNER_TEMP/live.json" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
+        if: steps.same.outputs.changed == 'yes' || github.event_name != 'schedule'
         with: { path: "${{ runner.temp }}/site", name: "pages-${{ github.run_attempt }}" }   # its own name, so Re-run works
       - id: live
         uses: actions/deploy-pages@v4
+        if: steps.same.outputs.changed == 'yes' || github.event_name != 'schedule'
         with: { artifact_name: "pages-${{ github.run_attempt }}" }
-      - name: Keep the Monday run switched on
+      - name: Keep the daily run switched on
         run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/enable"
         env: { GH_TOKEN: "${{ github.token }}" }

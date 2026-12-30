@@ -1,8 +1,10 @@
 # CrewPark data
 
-Everything CrewPark looks up: street rules, lots, prices, studios and the base map. It lives on GitHub so it can change **without a Netlify deploy**.
+CrewPark's own data: lots outside Toronto, studios and filming areas. It lives on GitHub so it can change **without a Netlify deploy**.
 
-GitHub rebuilds it every Monday and whenever `main` changes, checks it, and serves it at `https://dfgfx.github.io/crewpark-data/`. The app asks for `manifest.json` when it opens and downloads only the files that changed.
+Everything else is open data that other projects keep up to date. It's collected here when the files are built, and never stored in this repo.
+
+GitHub rebuilds it every morning and whenever `main` changes, checks it, and serves it at `https://dfgfx.github.io/crewpark-data/`. The app asks for `manifest.json` when it opens and downloads only the files that changed.
 
 **This repo is public.** Never put crew notes, names, shows or anything private in it.
 
@@ -10,11 +12,10 @@ GitHub rebuilds it every Monday and whenever `main` changes, checks it, and serv
 |---|---|
 | `lots/gtha.json` | Lots outside Toronto, kept by hand, one per line |
 | `lots/spots.json` | Studios and filming areas |
-| `base/` | The base map and its lettering. Rarely changes |
-| `tools/build.py`, `tools/check.py` | Build the files, and stop a bad update |
+| `tools/` | Builds the files, stops a bad update, and warns if the street rules get old |
 | `.github/workflows/update.yml` | Does it all on GitHub |
 
-Toronto's street rules, Green P rates and other lots come from ParkFreeTO at build time, so they aren't stored here.
+Toronto and GTA street rules, address search, Green P rates and other Toronto lots come from [ParkFreeTO](https://github.com/abedinio/parkfree-to). The app reads road closures and the street map straight from their sources, not from here.
 
 ## Changing a lot
 
