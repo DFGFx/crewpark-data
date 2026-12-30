@@ -32,7 +32,15 @@ jobs:
         run: |
           git clone -q --depth 1 --filter=blob:none --sparse https://github.com/abedinio/parkfree-to.git "$RUNNER_TEMP/pf"
           git -C "$RUNNER_TEMP/pf" sparse-checkout set web/data
-      - run: python3 -I tools/build.py "$RUNNER_TEMP/pf/web/data" "$RUNNER_TEMP/site"
+          echo "DATA=$RUNNER_TEMP/pf/web/data" >> "$GITHUB_ENV"
+      - name: Use our own rebuild if it is newer
+        run: |
+          git fetch -q --depth 1 origin rules 2>/dev/null || { echo "No rebuild of ours yet"; exit 0; }
+          mkdir "$RUNNER_TEMP/ours" && git archive FETCH_HEAD data | tar -x -C "$RUNNER_TEMP/ours"
+          when() { python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]+'/meta.json'))['built'])" "$1"; }
+          echo "theirs $(when "$DATA"), ours $(when "$RUNNER_TEMP/ours/data")"
+          [[ "$(when "$RUNNER_TEMP/ours/data")" > "$(when "$DATA")" ]] && echo "DATA=$RUNNER_TEMP/ours/data" >> "$GITHUB_ENV" || true
+      - run: python3 -I tools/build.py "$DATA" "$RUNNER_TEMP/site"
       - name: Compare with what's live
         id: same
         run: |

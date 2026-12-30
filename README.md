@@ -12,6 +12,7 @@ GitHub rebuilds it every morning and whenever `main` changes, checks it, and ser
 |---|---|
 | `lots/gtha.json` | Lots outside Toronto, kept by hand, one per line |
 | `lots/spots.json` | Studios and filming areas |
+| branch `rules` | Our own weekly rebuild of the street rules ("Rebuild street rules"). The daily update uses it when it's newer than ParkFreeTO's |
 | `tickets/tickets.json` | Toronto tickets counted by block and hour, made each month on GitHub from the City's files. Don't edit it |
 | `tools/` | Builds the files, stops a bad update, and warns if the street rules get old |
 | `.github/workflows/update.yml` | Does it all on GitHub |

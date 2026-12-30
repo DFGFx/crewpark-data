@@ -43,7 +43,8 @@ def curbs():
             for p in d['f']:
                 if p[0] in seen: continue
                 seen.add(p[0]); c = [round(v * 1e5) for v in p[6]]
-                rows.append([p[0], 0 if p[2] == 'L' else 1, (p[3] or '')[:9], streets.setdefault(p[4], len(streets)), p[5],
+                # streets outside Toronto end in their city, and their ids start at a million so app versions up to 0.6 can tell them apart
+                rows.append([p[0] + (1000000 if re.search(r'\([A-Z][^)]*\)$', p[4] or '') else 0), 0 if p[2] == 'L' else 1, (p[3] or '')[:9], streets.setdefault(p[4], len(streets)), p[5],
                              c[:2] + [c[i] - c[i - 2] for i in range(2, len(c))], p[9], p[10]])
         sides = [''] + sorted({p[2] for p in rows} - {''}); cross = [''] + sorted(({p[6] for p in rows} | {p[7] for p in rows}) - {'', None})
         si, ci = {v: i for i, v in enumerate(sides)}, {v: i for i, v in enumerate(cross)}
