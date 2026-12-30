@@ -13,11 +13,11 @@ SEARCH, ZIPS, OUT = sys.argv[1].rstrip('/') + '/', sys.argv[2].rstrip('/') + '/'
 STREET = {'5', '9', '403', '8', '402', '28', '415', '414', '419', '417', '416', '322', '207', '208', '1', '29', '2', '6', '15'}
 OVER = {'2', '6'}                       # parked longer than 3 hours, or longer than the sign allows
 AB = {'street': 'st', 'str': 'st', 'avenue': 'ave', 'av': 'ave', 'road': 'rd', 'boulevard': 'blvd', 'boul': 'blvd', 'drive': 'dr', 'crescent': 'cres', 'cr': 'cres', 'court': 'crt', 'ct': 'crt',
-      'place': 'pl', 'parkway': 'pkwy', 'terrace': 'ter', 'terr': 'ter', 'gardens': 'gdns', 'square': 'sq', 'heights': 'hts', 'circle': 'crcl', 'cir': 'crcl', 'trail': 'trl', 'grove': 'grv',
+      'place': 'pl', 'parkway': 'pkwy', 'terrace': 'ter', 'terr': 'ter', 'gardens': 'gdns', 'square': 'sq', 'heights': 'hts', 'circle': 'crcl', 'cir': 'crcl', 'trail': 'trl', 'grove': 'grv', 'park': 'pk', 'gate': 'gt', 'circuit': 'crct', 'pathway': 'ptwy', 'ln': 'lane',
       'west': 'w', 'east': 'e', 'north': 'n', 'south': 's'}
 def key(s):
-    w = re.sub(r"[^a-z0-9 ]", ' ', (s or '').lower().replace("'", '')).split()
-    if len(w) > 1 and w[0] in ('mc', 'mac'): w = [w[0] + w[1]] + w[2:]                     # MC CAUL is McCaul
+    w = re.sub(r"[^a-z0-9 ]", ' ', (s or '').lower().replace("'", ' ').replace('’', ' ')).split()
+    if len(w) > 2 and w[0] in ('mc', 'mac', 'd', 'o', 'l'): w = [w[0] + w[1]] + w[2:]      # MC CAUL is McCaul, D ARCY is D'Arcy
     for i in range(len(w) - 1, 0, -1):
         if w[i] == 's' and i < len(w) - 1 and len(w[i - 1]) > 2: w[i - 1:i + 1] = [w[i - 1] + 's']   # "john s" is John's
     return ' '.join([w[0]] + [AB.get(x, x) for x in w[1:]]) if w else ''
@@ -51,7 +51,7 @@ for name, ll in json.load(open(SEARCH + 'x.json')).items():
 
 def place(l1, l2, l3, l4):
     """(street, lon, lat) or None. By address, else by the corner it is written as beside."""
-    m = re.match(r'^(?:REAR |R )?(\d+)[A-Z]?(?:\s*[-/,]\s*\d+[A-Z]?)?\s+(.+)$', l2)
+    m = re.match(r'^(?:REAR |R )?(\d+)[A-Z]?(?:\s*[-/,]\s*\d+[A-Z]?)?(?:\s+[A-H](?=\s+\w+\s))?\s+(.+)$', l2)
     if m:
         k, n = key(m[2]), int(m[1]); d = addr.get(k)
         if not d: return None
