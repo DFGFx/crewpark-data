@@ -55,7 +55,7 @@ python3 -I tools/check.py site
 
 Everything here comes from other people's servers, so we ask for as little as we can.
 
-- Phones never talk to the cities. They read this repo's published copy from GitHub Pages, plus ParkFreeTO's Toronto closures from GitHub.
+- Phones never talk to the cities. They read this repo's published copy from GitHub Pages, plus ParkFreeTO's Toronto closures from GitHub and map tiles from OpenFreeMap.
 - Big files are fetched only when the city says they changed: one small request first, then the download.
 - Every request of ours says who we are and how to reach us (support@dfgfx.media).
 - If a site refuses a request, we leave it alone. That is why there is nothing from open.hamilton.ca, and why streets outside Toronto stay ParkFreeTO's.
