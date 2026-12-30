@@ -70,7 +70,7 @@ for zf in files:
     for name in z.namelist():
         if not name.lower().endswith('.csv'): continue
         head = z.open(name).read(4); enc = 'utf-16' if head[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig'
-        rows = csv.DictReader(line.replace('\0', '') for line in io.TextIOWrapper(z.open(name), encoding=enc, errors='replace'))
+        rows = csv.DictReader(line.replace('\0', '') for line in io.TextIOWrapper(z.open(name), encoding=enc, errors='replace') if line.strip(' \0\r\n,'))   # 2025 starts with an empty line
         rows.fieldnames = [re.sub(r'\W+', '_', (h or '').strip().lower()) for h in rows.fieldnames]
         for r in rows:
             seen += 1; code = (r.get('infraction_code') or '').strip().split('.')[0]
