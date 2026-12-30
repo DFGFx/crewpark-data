@@ -90,6 +90,37 @@ for zf in files:
                 if (b, slot, o) not in had: had.add((b, slot, o)); bins[b][slot] += 1
             try: fines[code][(day.year, round(float(r.get('set_fine_amount') or 0)))] += 1
             except ValueError: pass
+# Mississauga: one file, addresses only, and its streets are kept as house number ranges
+MIS = re.compile(r'prohibited|longer than|between 2|2:?00|2 a\.?m|hydrant|stop(?:ping)? (?:vehicle )?in|no stopping|meter|permit|time limit|pay', re.I); NOT = re.compile(r'private|municipal property|fire route|accessible|disabled|driveway|lane entrance|sidewalk|boulevard|facing|wrong', re.I)
+SHORT = re.compile(r'longer than|time limit|expired', re.I); city = {}
+for f in sorted(glob.glob(ZIPS + 'mississauga-*.csv')):
+    rng = {}
+    for g in glob.glob(SEARCH + '?.json'):
+        for name, v in json.load(open(g)).items():
+            if isinstance(v, list) and name.endswith(' mississauga'): rng.setdefault(key(name), []).extend(v)
+    def spot(loc):
+        m = re.match(r'^(\d+)[A-Z]?(?:\s*-\s*\d+)?\s+(.+)$', loc); v = m and rng.get(key(m[2]) + ' mississauga')
+        if not v: return None
+        n = int(m[1]); r = min(v, key=lambda r: (max(min(r[0], r[1]) - n, n - max(r[0], r[1]), 0), (n - r[0]) % 2)); off = max(min(r[0], r[1]) - n, n - max(r[0], r[1]), 0)
+        if off > 30: return None
+        u = .5 if r[0] == r[1] else max(0, min(1, (n - r[0]) / (r[1] - r[0]))); return key(m[2]) + ' mississauga', r[2] + (r[4] - r[2]) * u, r[3] + (r[5] - r[3]) * u
+    memo, used, left, got, miss_, yr = {}, collections.Counter(), collections.Counter(), 0, 0, set()
+    rows = csv.DictReader(io.StringIO(open(f, encoding='utf-8-sig').read())); rows.fieldnames = [h.strip().upper().replace(' ', '') for h in rows.fieldnames]
+    for r in rows:
+        v = ' '.join((r['VIODESCRIPTION'] or '').split())
+        if NOT.search(v) or not MIS.search(v): left[v] += 1; continue
+        used[v] += 1; loc = ' '.join((r['LOCATIONDESC1'] or '').upper().split()); memo.setdefault(loc, spot(loc)) if loc not in memo else None; p = memo[loc]
+        if not p: miss_ += 1; continue
+        x = (r['ISSUEDATE'] or '').strip(); day = datetime.datetime.fromtimestamp(int(x) / 1000 - 5 * 3600, datetime.timezone.utc).date() if x.isdigit() else None
+        if not day: w = when(x); day = datetime.date(int(w[:4]), int(w[4:6]), int(w[6:])) if w else None
+        t = re.search(r'(\d{1,2}):(\d\d)', r['ISSUETIME'] or ''); ap = re.search(r'([AP])M', (r['ISSUETIME'] or '').upper())
+        if not day or not t: miss_ += 1; continue
+        h = int(t[1]) % 12 + (12 if ap[1] == 'P' else 0) if ap else int(t[1]); we = day.weekday() > 4; yr.add(day.year); got += 1
+        b = (p[0], round(p[1] / .00075), round(p[2] / .00055)); o = day.toordinal()
+        for slot in [(8 if we else 0) + h // 3] + ([17 if we else 16] if SHORT.search(v) else []):
+            if (b, slot, o) not in had: had.add((b, slot, o)); bins[b][slot] += 1
+    print('Mississauga', got, 'counted,', miss_, 'not placed\n used', used.most_common(20), '\n left out', left.most_common(25))
+    assert got > 20000, 'Mississauga gave too little'; city['mississauga'] = {'years': [int(re.search(r'20\d\d', f)[0])], 'weekdays': 261, 'weekends': 104, 'tickets': got}
 def tile(lon, lat): a = math.radians(lat); return f'{int((lon + 180) / 360 * 4096)}_{int((1 - math.log(math.tan(a) + 1 / math.cos(a)) / math.pi) / 2 * 4096)}'
 out = collections.defaultdict(lambda: collections.defaultdict(list)); n = 0
 for (k, x, y), c in sorted(bins.items()):
@@ -97,7 +128,7 @@ for (k, x, y), c in sorted(bins.items()):
     lon, lat = round(x * .00075, 5), round(y * .00055, 5); out[tile(lon, lat)][k].append([lon, lat, *c]); n += 1
 last = max(years); fine = lambda c: next((f for (y, f), _ in fines[c].most_common() if y == last and f), None)
 span = sorted(years)
-json_out = {'years': span, 'weekdays': 261 * len(span), 'weekends': 104 * len(span), 'fines': {'over3h': fine('2'), 'noParking': fine('5'), 'noStopping': fine('9')}, 'bins': n, 'tickets': kept}
+json_out = {'years': span, 'weekdays': 261 * len(span), 'weekends': 104 * len(span), 'fines': {'over3h': fine('2'), 'noParking': fine('5'), 'noStopping': fine('9')}, 'bins': n, 'tickets': kept, 'city': city, 'src': json.load(open(ZIPS + 'src.json')) if os.path.exists(ZIPS + 'src.json') else []}
 with open(OUT, 'w') as f:
     f.write(json.dumps({**json_out, 'tiles': {}}, separators=(',', ':'))[:-2] + '\n' + ',\n'.join(json.dumps(k) + ':' + json.dumps(v, separators=(',', ':')) for k, v in sorted(out.items())) + '}}\n')
 street_rows = sum(1 for v in cache.values() if v)

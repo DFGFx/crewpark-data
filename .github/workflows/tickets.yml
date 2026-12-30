@@ -1,10 +1,11 @@
-# Counts Toronto's parking tickets by block and hour, from the City's yearly files. Runs once a month and when its tool changes.
+# Counts Toronto's and Mississauga's parking tickets by block and hour, from the cities' yearly files. Looks once a month,
+# and downloads only when a city has put out something new.
 # The result is one small file, tickets/tickets.json. It then starts "Update CrewPark data" to put it live.
 name: Count parking tickets
 on:
   push:
     branches: [main]
-    paths: ["tools/tickets.py", ".github/workflows/tickets.yml"]
+    paths: ["tools/tickets.py", "tools/ticket_files.py", ".github/workflows/tickets.yml"]
   schedule:
     - cron: "10 9 3 * *"
   workflow_dispatch:
@@ -18,26 +19,17 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Get the address list and the two newest years of tickets
+      - name: Has either city put out new files?
+        id: files
+        run: |
+          r=$(python3 -I tools/ticket_files.py "$RUNNER_TEMP/zips" "${{ github.event_name == 'schedule' && 'tickets/tickets.json' || 'none' }}"); echo "$r"; echo "new=$r" >> "$GITHUB_OUTPUT"; ls -la "$RUNNER_TEMP/zips"
+      - name: Get the address list
+        if: steps.files.outputs.new == 'new'
         run: |
           git clone -q --depth 1 --filter=blob:none --sparse https://github.com/abedinio/parkfree-to.git "$RUNNER_TEMP/pf"
-          git -C "$RUNNER_TEMP/pf" sparse-checkout set web/data/search pipeline
-          mkdir -p "$RUNNER_TEMP/zips"
-          python3 - "$RUNNER_TEMP/pf/pipeline/download.py" > "$RUNNER_TEMP/urls" <<'P'
-          import json, re, sys, urllib.request
-          H = 'https://ckan0.cf.opendata.inter.prod-toronto.ca'; got = {}
-          for y, u in re.findall(r'"parking_tickets_(20\d\d)\.zip": \(\s*BASE \+ "([^"]+)"', open(sys.argv[1]).read()): got[y] = H + '/dataset/' + u
-          try:
-              for r in json.load(urllib.request.urlopen(H + '/api/3/action/package_show?id=parking-tickets', timeout=60))['result']['resources']:
-                  m = re.search(r'(20[2-9]\d)', r['name']);
-                  if m and r['url'].startswith(H) and r['url'].lower().endswith('.zip'): got[m[1]] = r['url']
-          except Exception as e: print('City catalogue:', e, file=sys.stderr)
-          print('\n'.join(f'{y} {got[y]}' for y in sorted(got)[-2:]))
-          P
-          cat "$RUNNER_TEMP/urls"
-          while read -r y u; do curl -fsSL --retry 3 "$u" -o "$RUNNER_TEMP/zips/$y.zip"; done < "$RUNNER_TEMP/urls"
-          ls -la "$RUNNER_TEMP/zips"
-      - run: mkdir -p tickets && python3 -I tools/tickets.py "$RUNNER_TEMP/pf/web/data/search" "$RUNNER_TEMP/zips" tickets/tickets.json
+          git -C "$RUNNER_TEMP/pf" sparse-checkout set web/data/search
+      - if: steps.files.outputs.new == 'new'
+        run: mkdir -p tickets && python3 -I tools/tickets.py "$RUNNER_TEMP/pf/web/data/search" "$RUNNER_TEMP/zips" tickets/tickets.json
       - name: Save it and put it live
         run: |
           git add tickets && git diff --cached --quiet && { echo "Nothing changed"; exit 0; }

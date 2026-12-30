@@ -1,4 +1,5 @@
-# Rebuilds Toronto's street rules from the City's own files with ParkFreeTO's open tools (MIT), every Monday.
+# Rebuilds Toronto's street rules from the City's own files with ParkFreeTO's open tools (MIT), every Monday,
+# but only when the City has changed its by-laws since the last time. The files are big (about 1 GB), so it never fetches them for nothing.
 # Only Toronto: Mississauga's site refuses downloads from GitHub, so streets outside Toronto stay ParkFreeTO's.
 # ParkFreeTO is meant to do this weekly too. "Update CrewPark data" uses whichever copy is newer, theirs or ours.
 # The result goes on the branch `rules`, which holds only the newest copy. If anything fails, the last good copy stays.
@@ -13,8 +14,20 @@ on:
 permissions:
   contents: read
 jobs:
-  build:                      # runs ParkFreeTO's code, so it may only read
+  look:                       # one small request: has the City changed its parking by-laws since our last build?
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs: { go: "${{ steps.l.outputs.go }}" }
+    steps:
+      - id: l
+        run: |
+          now=$(curl -fsS -A "CrewPark open data (support@dfgfx.media)" "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/package_show?id=traffic-and-parking-by-law-schedules" | python3 -I -c "import json,sys; print(json.load(sys.stdin)['result']['resources'][0]['last_modified'][:10])")
+          had=$(curl -fsS "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/rules/data/meta.json" | python3 -I -c "import json,sys; print(json.load(sys.stdin)['sources']['bylaw950.json']['refreshed'])" || echo none)
+          echo "City: $now, ours: $had"
+          [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$now" = "$had" ] && echo "go=no" >> "$GITHUB_OUTPUT" || echo "go=yes" >> "$GITHUB_OUTPUT"
+  build:                      # runs ParkFreeTO's code, so it may only read
+    needs: look
+    if: needs.look.outputs.go == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

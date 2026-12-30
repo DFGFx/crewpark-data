@@ -104,6 +104,7 @@ if os.path.exists(HERE + '/tickets/tickets.json'):                     # made by
     tick = group([(k, dump(v)) for k, v in sorted(t['tiles'].items())], 6e5, 'tick')
     write('tickets.json', dump({k: v for k, v in t.items() if k != 'tiles'}))
 write('index.json', dump({'map': where, 'find': find, 'tick': tick}))
+if os.environ.get('CLOSURES') and os.path.exists(os.environ['CLOSURES']): write('gta-closures.json', dump(load(os.environ['CLOSURES'])))   # made by tools/closures.py
 shutil.copy(HERE + '/LICENSES.md', OUT + 'LICENSES.md')
 files = {os.path.basename(f): hashlib.sha256(open(f, 'rb').read()).hexdigest()[:10] for f in sorted(glob.glob(OUT + '*.json'))}
 now = datetime.datetime.now(datetime.timezone.utc)

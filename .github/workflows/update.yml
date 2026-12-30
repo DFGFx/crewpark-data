@@ -28,11 +28,23 @@ jobs:
       url: ${{ steps.live.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Is there anything new from ParkFreeTO?
+        id: theirs
+        run: echo "sha=$(git ls-remote https://github.com/abedinio/parkfree-to.git HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: kept
+        with: { path: pf-data, key: "pf-${{ steps.theirs.outputs.sha }}" }
       - name: Get ParkFreeTO's latest data
+        if: steps.kept.outputs.cache-hit != 'true'          # the same copy is reused until they change something
         run: |
           git clone -q --depth 1 --filter=blob:none --sparse https://github.com/abedinio/parkfree-to.git "$RUNNER_TEMP/pf"
           git -C "$RUNNER_TEMP/pf" sparse-checkout set web/data
-          echo "DATA=$RUNNER_TEMP/pf/web/data" >> "$GITHUB_ENV"
+          rm -rf pf-data && mv "$RUNNER_TEMP/pf/web/data" pf-data
+      - run: echo "DATA=$PWD/pf-data" >> "$GITHUB_ENV"
+      - name: Road closures in York Region and Brampton
+        run: |
+          curl -fsS "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/gta-closures.json" -o "$RUNNER_TEMP/old.json" || true
+          python3 -I tools/closures.py "$RUNNER_TEMP/gta.json" "$RUNNER_TEMP/old.json" && echo "CLOSURES=$RUNNER_TEMP/gta.json" >> "$GITHUB_ENV"
       - name: Use our own Toronto rebuild if it is newer
         run: |
           git fetch -q --depth 1 origin rules 2>/dev/null || { echo "No rebuild of ours yet"; exit 0; }
