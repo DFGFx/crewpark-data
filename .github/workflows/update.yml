@@ -1,0 +1,45 @@
+# Rebuilds CrewPark's data and puts it live on GitHub Pages. It never touches Netlify, so it costs no deploy credits.
+# Runs when the data or tools change on main, every Monday, and when someone presses Run workflow.
+# If a check fails nothing is published, and the app keeps using the last good data.
+name: Update CrewPark data
+on:
+  push:
+    branches: [main]
+    paths: ["lots/**", "base/**", "tools/**", ".github/workflows/update.yml"]
+  schedule:
+    - cron: "20 16 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.live.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get ParkFreeTO's latest data
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/abedinio/parkfree-to.git "$RUNNER_TEMP/pf"
+          git -C "$RUNNER_TEMP/pf" sparse-checkout set web/data
+      - run: python3 -I tools/build.py "$RUNNER_TEMP/pf/web/data" "$RUNNER_TEMP/site"
+      - name: Compare with what's live
+        run: |
+          curl -fsS "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/manifest.json" -o "$RUNNER_TEMP/live.json" || true
+          python3 -I tools/check.py "$RUNNER_TEMP/site" "$RUNNER_TEMP/live.json"
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: "${{ runner.temp }}/site" }
+      - id: live
+        uses: actions/deploy-pages@v4
+      - name: Keep the Monday run switched on
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/enable"
+        env: { GH_TOKEN: "${{ github.token }}" }
