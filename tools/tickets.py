@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Turns Toronto's parking ticket files into "how often are tickets written on this block, at these hours".
+
+    python3 -I tools/tickets.py <parkfree-to/web/data/search> <folder with the ticket zips> <output.json>
+
+Only tickets written on streets count. Tickets in lots, on private property, and for how a car was parked (blocking a
+driveway, too far from the curb) are left out. No plates or people are in the City's files, and none are kept here.
+Output, per map tile and street: [lon, lat, weekday counts for eight 3-hour blocks, the same for weekends, overstay weekday, overstay weekend]
+"""
+import collections, csv, datetime, glob, io, json, math, os, re, sys, zipfile
+SEARCH, ZIPS, OUT = sys.argv[1].rstrip('/') + '/', sys.argv[2].rstrip('/') + '/', sys.argv[3]
+STREET = {'5', '9', '403', '8', '402', '28', '415', '414', '419', '417', '416', '322', '207', '208', '1', '29', '2', '6', '15'}
+OVER = {'2', '6'}                       # parked longer than 3 hours, or longer than the sign allows
+AB = {'street': 'st', 'str': 'st', 'avenue': 'ave', 'av': 'ave', 'road': 'rd', 'boulevard': 'blvd', 'boul': 'blvd', 'drive': 'dr', 'crescent': 'cres', 'cr': 'cres', 'court': 'crt', 'ct': 'crt',
+      'place': 'pl', 'parkway': 'pkwy', 'terrace': 'ter', 'terr': 'ter', 'gardens': 'gdns', 'square': 'sq', 'heights': 'hts', 'circle': 'crcl', 'cir': 'crcl', 'trail': 'trl', 'grove': 'grv',
+      'west': 'w', 'east': 'e', 'north': 'n', 'south': 's'}
+def key(s):
+    w = re.sub(r"[^a-z0-9 ]", ' ', (s or '').lower().replace("'", '')).split()
+    return ' '.join([w[0]] + [AB.get(x, x) for x in w[1:]]) if w else ''
+
+addr, tail = {}, collections.defaultdict(set)
+for f in glob.glob(SEARCH + '?.json'):
+    for name, v in json.load(open(f)).items():
+        if not isinstance(v, dict): continue
+        k = key(name); d = addr.setdefault(k, {})
+        for n, ll in v.items():
+            m = re.match(r'\d+', n)
+            if m: d.setdefault(int(m[0]), ll)
+nums = {k: sorted(d) for k, d in addr.items()}
+corners = {}
+for name, ll in json.load(open(SEARCH + 'x.json')).items():
+    p = [key(x) for x in name.split('/')]
+    for a in p:
+        for b in p:
+            if a != b: corners.setdefault((a, b), ll)
+
+def place(l1, l2, l3, l4):
+    """(street, lon, lat) or None. By address, else by the corner it is written as beside."""
+    m = re.match(r'^(?:REAR |R )?(\d+)[A-Z]?(?:\s*[-/,]\s*\d+[A-Z]?)?\s+(.+)$', l2)
+    if m:
+        k, n = key(m[2]), int(m[1]); d = addr.get(k)
+        if not d: return None
+        if n not in d:
+            import bisect
+            ns = nums[k]; i = bisect.bisect(ns, n); near = [x for x in ns[max(0, i - 3):i + 3] if abs(x - n) <= 30]
+            if not near: return None
+            n = min(near, key=lambda x: (abs(x - n) + (x - n) % 2 * 4))
+        return (k, *d[n])
+    k, b = key(l2), key(l4); ll = corners.get((k, b)); return (k, *ll) if ll else None
+
+bins = collections.defaultdict(lambda: [0] * 18); cache = {}; seen = kept = 0; years = set(); fines = collections.defaultdict(collections.Counter); hol = 0
+files = sorted(glob.glob(ZIPS + '*.zip')); assert files, 'no ticket files'
+for zf in files:
+    z = zipfile.ZipFile(zf)
+    for name in z.namelist():
+        if not name.lower().endswith('.csv'): continue
+        head = z.open(name).read(4); enc = 'utf-16' if head[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8-sig'
+        rows = csv.DictReader(line.replace('\0', '') for line in io.TextIOWrapper(z.open(name), encoding=enc, errors='replace'))
+        rows.fieldnames = [re.sub(r'\W+', '_', (h or '').strip().lower()) for h in rows.fieldnames]
+        for r in rows:
+            seen += 1; code = (r.get('infraction_code') or '').strip().split('.')[0]
+            if code not in STREET: continue
+            d, t = re.sub(r'\D', '', r.get('date_of_infraction') or '')[:8], (r.get('time_of_infraction') or '').strip().split('.')[0].zfill(4)
+            loc = tuple((r.get(f'location{i}') or '').strip().upper() for i in (1, 2, 3, 4))
+            if loc not in cache: cache[loc] = place(*loc)
+            p = cache[loc]
+            if not p or len(d) != 8 or not t.isdigit() or int(t) > 2359: continue
+            day = datetime.date(int(d[:4]), int(d[4:6]), int(d[6:])); years.add(day.year); we = day.weekday() > 4; kept += 1
+            b = bins[(p[0], round(p[1] / .00075), round(p[2] / .00055))]; b[(8 if we else 0) + int(t[:2]) // 3] += 1
+            if code in OVER: b[17 if we else 16] += 1
+            try: fines[code][(day.year, round(float(r.get('set_fine_amount') or 0)))] += 1
+            except ValueError: pass
+def tile(lon, lat): a = math.radians(lat); return f'{int((lon + 180) / 360 * 4096)}_{int((1 - math.log(math.tan(a) + 1 / math.cos(a)) / math.pi) / 2 * 4096)}'
+out = collections.defaultdict(lambda: collections.defaultdict(list)); n = 0
+for (k, x, y), c in sorted(bins.items()):
+    if sum(c[:16]) < 3: continue
+    lon, lat = round(x * .00075, 5), round(y * .00055, 5); out[tile(lon, lat)][k].append([lon, lat, *c]); n += 1
+last = max(years); fine = lambda c: next((f for (y, f), _ in fines[c].most_common() if y == last and f), None)
+span = sorted(years)
+json_out = {'years': span, 'weekdays': 261 * len(span), 'weekends': 104 * len(span), 'fines': {'over3h': fine('2'), 'noParking': fine('5'), 'noStopping': fine('9')}, 'bins': n, 'tickets': kept}
+with open(OUT, 'w') as f:
+    f.write(json.dumps({**json_out, 'tiles': {}}, separators=(',', ':'))[:-2] + '\n' + ',\n'.join(json.dumps(k) + ':' + json.dumps(v, separators=(',', ':')) for k, v in sorted(out.items())) + '}}\n')
+street_rows = sum(1 for v in cache.values() if v)
+print(json_out, 'rows read', seen, 'places found', street_rows, 'of', len(cache), 'MB', round(os.path.getsize(OUT) / 1e6, 1))
+miss = collections.Counter(k[1] for k, v in cache.items() if not v); print('not found, e.g.', list(miss)[:12])
+tot = sorted(sum(c[2:7]) / (261 * len(span)) * 5 for c in bins.values()); print('weekday 6am-9pm tickets a week per spot, 10/25/50/75/90/97%:', [round(tot[int(len(tot) * q)], 2) for q in (.1, .25, .5, .75, .9, .97)])
+top = sorted(bins.items(), key=lambda b: -sum(b[1][:16]))[:8]; print('busiest', [(k[0], sum(c[:16])) for k, c in top])

@@ -6,7 +6,7 @@ name: Update CrewPark data
 on:
   push:
     branches: [main]
-    paths: ["lots/**", "tools/**", ".github/workflows/update.yml"]
+    paths: ["lots/**", "tickets/**", "tools/**", ".github/workflows/update.yml"]
   schedule:
     - cron: "20 11 * * *"
   workflow_dispatch:

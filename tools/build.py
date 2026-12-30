@@ -91,11 +91,16 @@ finds = sorted(os.path.basename(f)[:-5] for f in glob.glob(SRC + 'search/*.json'
 find = group([(k, dump(load(f'{SRC}search/{k}.json'))) for k in finds], 2.4e6, 'find')
 nlots = lots()
 write('spots.json', open(HERE + '/lots/spots.json', encoding='utf-8').read())
-write('index.json', dump({'map': where, 'find': find}))
+tick, ticks = {}, 0
+if os.path.exists(HERE + '/tickets/tickets.json'):                     # made by tools/tickets.py on GitHub
+    t = load(HERE + '/tickets/tickets.json'); ticks = t['bins']
+    tick = group([(k, dump(v)) for k, v in sorted(t['tiles'].items())], 6e5, 'tick')
+    write('tickets.json', dump({k: v for k, v in t.items() if k != 'tiles'}))
+write('index.json', dump({'map': where, 'find': find, 'tick': tick}))
 shutil.copy(HERE + '/LICENSES.md', OUT + 'LICENSES.md')
 files = {os.path.basename(f): hashlib.sha256(open(f, 'rb').read()).hexdigest()[:10] for f in sorted(glob.glob(OUT + '*.json'))}
 now = datetime.datetime.now(datetime.timezone.utc)
 write('manifest.json', json.dumps({'v': int(now.strftime('%Y%m%d%H%M')), 'built': now.strftime('%Y-%m-%d'), 'rules': load(SRC + 'meta.json')['built'][:10],
-                                   'counts': {'curbs': ncurbs, **nlots}, 'files': files}, indent=1))
+                                   'counts': {'curbs': ncurbs, **nlots, 'ticketSpots': ticks}, 'files': files}, indent=1))
 write('.nojekyll', ''); write('index.html', '<!DOCTYPE html><meta charset="utf-8"><title>CrewPark data</title><p>The open data behind CrewPark. See <a href="LICENSES.md">sources and licences</a>.</p>')
 print(open(OUT + 'manifest.json').read()[:260], round(sum(map(os.path.getsize, glob.glob(OUT + '*'))) / 1e6), 'MB')
