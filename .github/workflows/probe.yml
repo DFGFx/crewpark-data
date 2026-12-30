@@ -13,23 +13,25 @@ jobs:
               time.sleep(2)
               r=urllib.request.Request(u,headers={'User-Agent':'CrewPark open data check (support@dfgfx.media)'})
               return json.load(urllib.request.urlopen(r,timeout=40))
-          S={'Hamilton':'open.hamilton.ca','Mississauga':'data.mississauga.ca','Brampton':'geohub.brampton.ca','Burlington':'navburl-burlington.opendata.arcgis.com','Oakville':'portal-exploreoakville.opendata.arcgis.com','York Region':'insights-york.opendata.arcgis.com','Markham':'data-markham.opendata.arcgis.com','Durham and Oshawa':'opendata.durham.ca'}
-          for n,h in S.items():
-              for q in ('parking','road closures'):
-                  try:
-                      d=get(f'https://{h}/api/search/v1/collections/all/items?limit=25&q={urllib.parse.quote(q)}')
-                      print('##',n,q,d.get('numberMatched'))
-                      for f in d.get('features',[]):
-                          p=f['properties']; m=p.get('modified'); m=time.strftime('%Y-%m-%d',time.gmtime(m/1000)) if m else ''
-                          print('  -',p.get('title'),'|',p.get('type'),'|',m,'|',(p.get('license') or p.get('licenseInfo') or '')[:60].replace('\n',' '),'|',(p.get('url') or '')[:130])
-                  except Exception as e: print('##',n,q,'ERR',str(e)[:120])
-          for u in ('https://511on.ca/api/v2/get/construction','https://511on.ca/api/v2/get/carpoollots','https://511on.ca/api/v2/get/event'):
-              try:
-                  d=get(u); b=[x for x in d if x.get('Latitude') and 43.1<float(x['Latitude'])<44.4 and -80.3<float(x['Longitude'])<-78.6]; print('##',u,len(d),'in our area',len(b),json.dumps(b[0] if b else d[0])[:700])
-              except Exception as e: print('##',u,'ERR',str(e)[:120])
-          for s in ('road-restrictions','parking-tickets','traffic-and-parking-by-law-schedules','on-street-permit-parking-area-maps','street-parking','green-p-parking'):
-              try:
-                  d=get('https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/package_show?id='+s)['result']; print('## Toronto',s,d.get('refresh_rate'),d.get('last_refreshed'),d.get('is_retired'),[(r['name'],r['format'],r.get('last_modified')) for r in d['resources']][:5])
-              except Exception as e: print('## Toronto',s,'ERR',str(e)[:90])
+          def raw(u,n=2500):
+              time.sleep(2); r=urllib.request.Request(u,headers={'User-Agent':'CrewPark open data check (support@dfgfx.media)'}); d=urllib.request.urlopen(r,timeout=60).read(); return len(d),d[:n].decode('utf8','replace')
+          def go(n,f):
+              try: print('##',n,f())
+              except Exception as e: print('##',n,'ERR',str(e)[:150], getattr(e,'read',lambda:b'')()[:200])
+          go('york',lambda:raw('https://ww5.yorkmaps.ca/webtrafficimages/YorkTrafficIssues.xml',3500))
+          go('york waze',lambda:raw('https://ww5.yorkmaps.ca/wazedata/wazedata.xml',1800))
+          B='https://services3.arcgis.com/rl7ACuZkiFsmDA2g/arcgis/rest/services/'
+          go('br closures',lambda:json.dumps(get(B+'BramptonWorks_OpenData/FeatureServer/3?f=json'))[:1500])
+          go('br closures n',lambda:json.dumps(get(B+'BramptonWorks_OpenData/FeatureServer/3/query?where=1%3D1&outFields=*&resultRecordCount=3&outSR=4326&f=geojson'))[:2500])
+          go('br count',lambda:get(B+'BramptonWorks_OpenData/FeatureServer/3/query?where=1%3D1&returnCountOnly=true&f=json'))
+          go('br garages',lambda:json.dumps(get(B+'City_Parking_Lots/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=geojson'))[:3500])
+          M='https://services6.arcgis.com/hM5ymMLbxIyWTjn2/arcgis/rest/services/Parking_Tickets_2025/FeatureServer'
+          go('mis svc',lambda:json.dumps({k:v for k,v in get(M+'?f=json').items() if k in('serviceDescription','description','copyrightText','layers','tables','maxRecordCount')})[:900])
+          go('mis lic',lambda:json.dumps([{k:f['properties'].get(k) for k in('title','description','license','licenseInfo','modified','accessInformation')} for f in get('https://data.mississauga.ca/api/search/v1/collections/all/items?limit=8&q=Parking%20Tickets%202025')['features'] if 'icket' in f['properties']['title']])[:3500])
+          for l in (0,):
+              go('mis fields',lambda:[(f['name'],f['type'][13:]) for f in get(f'{M}/{l}?f=json')['fields']])
+              go('mis n',lambda:get(f'{M}/{l}/query?where=1%3D1&returnCountOnly=true&f=json'))
+              go('mis rows',lambda:json.dumps([f['attributes'] for f in get(f'{M}/{l}/query?where=1%3D1&outFields=*&resultRecordCount=6&returnGeometry=false&f=json')['features']])[:2600])
+          go('511',lambda:raw('https://511on.ca/api/v2/get/event?format=json&lang=en',900))
           P
           python3 -I p.py
