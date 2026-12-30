@@ -63,7 +63,7 @@ def place(l1, l2, l3, l4):
         return (k, *d[n])
     k, b = key(l2), key(l4); ll = corners.get((k, b)); return (k, *ll) if ll else None
 
-bins = collections.defaultdict(lambda: [0] * 18); cache = {}; had = set(); lost = collections.Counter(); sample = {}; seen = kept = 0; years = set(); fines = collections.defaultdict(collections.Counter); hol = 0
+bins = collections.defaultdict(lambda: [0] * 18); cache = {}; had = set(); lost = collections.Counter(); sample = {}; shown = {}; seen = kept = 0; years = set(); fines = collections.defaultdict(collections.Counter); hol = 0
 files = sorted(glob.glob(ZIPS + '*.zip')); assert files, 'no ticket files'
 for zf in files:
     z = zipfile.ZipFile(zf)
@@ -74,6 +74,7 @@ for zf in files:
         rows.fieldnames = [re.sub(r'\W+', '_', (h or '').strip().lower()) for h in rows.fieldnames]
         for r in rows:
             seen += 1; code = (r.get('infraction_code') or '').strip().split('.')[0]
+            if name not in shown and len(shown) < 40: shown[name] = dict(r)
             if code not in STREET: continue
             d, t = when(r.get('date_of_infraction') or ''), (r.get('time_of_infraction') or '').strip().split('.')[0]
             t = t.replace(':', '')[:4].zfill(4) if ':' not in t or t.index(':') == 2 else ('0' + t.replace(':', ''))[:4]
@@ -102,7 +103,7 @@ with open(OUT, 'w') as f:
 street_rows = sum(1 for v in cache.values() if v)
 print(json_out, 'rows read', seen, 'places found', street_rows, 'of', len(cache), 'MB', round(os.path.getsize(OUT) / 1e6, 1))
 print('lost', dict(lost), 'odd dates', odd)
-if len(years) < len(files): print('A FILE GAVE NOTHING', list(sample.values())[:3]); sys.exit(1)
+if len(years) < len(files): print('A FILE GAVE NOTHING', [(k, v) for k, v in shown.items() if str(last) not in k][:2]); sys.exit(1)
 miss = collections.Counter(k[1] for k, v in cache.items() if not v); print('not found, e.g.', list(miss)[:12])
 tot = sorted(1 - math.prod(1 - min(1, x / (261 * len(span))) for x in c[2:7]) for c in bins.values()); print('days with a ticket, weekday 6am-9pm, 10/25/50/75/90/97%:', [round(tot[int(len(tot) * q)], 3) for q in (.1, .25, .5, .75, .9, .97)])
 top = sorted(bins.items(), key=lambda b: -sum(b[1][:16]))[:8]; print('busiest', [(k[0], sum(c[:16])) for k, c in top])
