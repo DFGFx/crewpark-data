@@ -37,9 +37,10 @@ jobs:
           curl -fsS "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/manifest.json" -o "$RUNNER_TEMP/live.json" || true
           python3 -I tools/check.py "$RUNNER_TEMP/site" "$RUNNER_TEMP/live.json"
       - uses: actions/upload-pages-artifact@v3
-        with: { path: "${{ runner.temp }}/site" }
+        with: { path: "${{ runner.temp }}/site", name: "pages-${{ github.run_attempt }}" }   # its own name, so Re-run works
       - id: live
         uses: actions/deploy-pages@v4
+        with: { artifact_name: "pages-${{ github.run_attempt }}" }
       - name: Keep the Monday run switched on
         run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/enable"
         env: { GH_TOKEN: "${{ github.token }}" }
