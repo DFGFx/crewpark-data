@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Turns Toronto's parking ticket files into "how often are tickets written on this block, at these hours".
+"""Turns Toronto's parking ticket files into "on how many days was a ticket written on this block, at these hours".
 
     python3 -I tools/tickets.py <parkfree-to/web/data/search> <folder with the ticket zips> <output.json>
 
 Only tickets written on streets count. Tickets in lots, on private property, and for how a car was parked (blocking a
 driveway, too far from the curb) are left out. No plates or people are in the City's files, and none are kept here.
-Output, per map tile and street: [lon, lat, weekday counts for eight 3-hour blocks, the same for weekends, overstay weekday, overstay weekend]
+Output, per map tile and street: [lon, lat, weekdays with a ticket in each of eight 3-hour blocks, the same for weekends, weekdays with an overstay ticket, weekends with one].
+Days, not tickets: ten tickets in one sweep is one day, which is what a chance needs
 """
 import collections, csv, datetime, glob, io, json, math, os, re, sys, zipfile
 SEARCH, ZIPS, OUT = sys.argv[1].rstrip('/') + '/', sys.argv[2].rstrip('/') + '/', sys.argv[3]
@@ -48,7 +49,7 @@ def place(l1, l2, l3, l4):
         return (k, *d[n])
     k, b = key(l2), key(l4); ll = corners.get((k, b)); return (k, *ll) if ll else None
 
-bins = collections.defaultdict(lambda: [0] * 18); cache = {}; seen = kept = 0; years = set(); fines = collections.defaultdict(collections.Counter); hol = 0
+bins = collections.defaultdict(lambda: [0] * 18); cache = {}; had = set(); seen = kept = 0; years = set(); fines = collections.defaultdict(collections.Counter); hol = 0
 files = sorted(glob.glob(ZIPS + '*.zip')); assert files, 'no ticket files'
 for zf in files:
     z = zipfile.ZipFile(zf)
@@ -66,8 +67,9 @@ for zf in files:
             p = cache[loc]
             if not p or len(d) != 8 or not t.isdigit() or int(t) > 2359: continue
             day = datetime.date(int(d[:4]), int(d[4:6]), int(d[6:])); years.add(day.year); we = day.weekday() > 4; kept += 1
-            b = bins[(p[0], round(p[1] / .00075), round(p[2] / .00055))]; b[(8 if we else 0) + int(t[:2]) // 3] += 1
-            if code in OVER: b[17 if we else 16] += 1
+            b = (p[0], round(p[1] / .00075), round(p[2] / .00055)); o = day.toordinal()
+            for slot in [(8 if we else 0) + int(t[:2]) // 3] + ([17 if we else 16] if code in OVER else []):
+                if (b, slot, o) not in had: had.add((b, slot, o)); bins[b][slot] += 1
             try: fines[code][(day.year, round(float(r.get('set_fine_amount') or 0)))] += 1
             except ValueError: pass
 def tile(lon, lat): a = math.radians(lat); return f'{int((lon + 180) / 360 * 4096)}_{int((1 - math.log(math.tan(a) + 1 / math.cos(a)) / math.pi) / 2 * 4096)}'
@@ -83,5 +85,5 @@ with open(OUT, 'w') as f:
 street_rows = sum(1 for v in cache.values() if v)
 print(json_out, 'rows read', seen, 'places found', street_rows, 'of', len(cache), 'MB', round(os.path.getsize(OUT) / 1e6, 1))
 miss = collections.Counter(k[1] for k, v in cache.items() if not v); print('not found, e.g.', list(miss)[:12])
-tot = sorted(sum(c[2:7]) / (261 * len(span)) * 5 for c in bins.values()); print('weekday 6am-9pm tickets a week per spot, 10/25/50/75/90/97%:', [round(tot[int(len(tot) * q)], 2) for q in (.1, .25, .5, .75, .9, .97)])
+tot = sorted(1 - math.prod(1 - min(1, x / (261 * len(span))) for x in c[2:7]) for c in bins.values()); print('days with a ticket, weekday 6am-9pm, 10/25/50/75/90/97%:', [round(tot[int(len(tot) * q)], 3) for q in (.1, .25, .5, .75, .9, .97)])
 top = sorted(bins.items(), key=lambda b: -sum(b[1][:16]))[:8]; print('busiest', [(k[0], sum(c[:16])) for k, c in top])
